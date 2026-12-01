@@ -31,7 +31,7 @@ Commands:
 Extensions:
   ublock        uBlock Origin
   cad           Cookie AutoDelete (core settings + expressions)
-  tampermonkey  Tampermonkey (scripts, settings, script storage)
+  tampermonkey  Tampermonkey (scripts, settings; never script storage)
   all           Everything above
 
 Exports and imports go through each extension's own buttons, so each
@@ -91,8 +91,9 @@ ext_backup_steps() {
             ;;
         tampermonkey)
             echo "  Utilities tab → File → \"Export\""
-            echo "  (for a complete backup, first tick \"Include Tampermonkey settings\" and"
-            echo "  \"Include script storage\" on the Utilities tab)"
+            echo "  (first tick \"Include Tampermonkey settings\" on the Utilities tab, and leave"
+            echo "  \"Include script storage\" unticked: it can hold tokens and API keys, and"
+            echo "  this backup is public)"
             ;;
     esac
 }
@@ -149,32 +150,25 @@ file_view() {
             ;;
         tampermonkey.txt)
             # script source is base64 in the export; decode it so diffs show code.
-            # position is dropped because installing one script renumbers the rest,
-            # and storage.ts because it changes whenever a script saves anything
+            # position is dropped because installing one script renumbers the rest
             file_store "$stored" "$path" | jq -S '
                 def decoded: if type == "string" then (@base64d | split("\n")) else . end;
-                del(.scripts) + {scripts: (.scripts | map(del(.position, .storage.ts) | .source |= decoded) | sort_by(.name))}
+                del(.scripts) + {scripts: (.scripts | map(del(.position) | .source |= decoded) | sort_by(.name))}
             '
             ;;
     esac
 }
 
 # what gets saved to the repo: the export with stable key order, minus
-# data that rebuilds itself
+# anything that shouldn't be public
 file_store() {
     local stored="$1" path="$2"
     case "$stored" in
         tampermonkey.txt)
-            # MFL Web caches league data as objects with a "saved" timestamp
-            # (stored by Tampermonkey as "o" + JSON); drop those, keep its settings
-            jq -S '
-                def mfl_cache: type == "string" and startswith("o{")
-                    and ((try (.[1:] | fromjson) catch null) | type == "object" and has("saved"));
-                .scripts |= map(
-                    if .name == "MFL Web" and (.storage.data | type) == "object"
-                    then .storage.data |= with_entries(select(.value | mfl_cache | not))
-                    else . end)
-            ' "$path"
+            # never keep script storage, even if "Include script storage" was
+            # ticked: scripts keep tokens, API keys and emails there, and this
+            # repo is public. Scripts rebuild their storage after a restore.
+            jq -S '.scripts |= map(del(.storage))' "$path"
             ;;
         *) jq -S . "$path" ;;
     esac
