@@ -23,9 +23,9 @@ brew "ruby-install"
 brew "python", link: true, overwrite: true
 
 tap "carvel-dev/carvel"
-brew "kapp"
-brew "ytt"
-brew "kbld"
+brew "carvel-dev/carvel/kapp"
+brew "carvel-dev/carvel/ytt"
+brew "carvel-dev/carvel/kbld"
 
 cask "discord"
 cask "docker-desktop"
